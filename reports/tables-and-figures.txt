@@ -1,0 +1,40 @@
+# NOTES ON DATA:
+- ACS table B16001 aggregates West African languages "Yoruba, Twi, Igbo, or other languages of Western Africa,"
+ad spend data reports only Fulani, Bambara, or Wolof. Thus, the
+name appearing in my data is "West African Languages (incl. Fulani, Bambara, Wolof)"
+
+- In ACS table B16001 conflates Chinese (incl. Mandarin, Cantonese)
+while the ad spend data is all over the place: "Chinese" "Chinese/Mandarin" or "Mandarin"
+so it was necessary to conflate all spoken Chinese languages.
+
+# TABLES & FIGURES:
+
+## Line graph of Yearly Spend by Media Type:
+- X axis: years
+- Y axis: % of yearly spend
+- Line Color: TV, Radio, Print, Online, Out of Home
+- This figure will ingnore Other, Job Posting, Sports, Promotion, because these are unclear. Other is a large percentage of the ad spend, which is disconcerting, because it is a large and opaque catchall.
+
+## Table Total Spend by Media Type:
+- Media type, total spend 22-25, percent of total spend, number of ads, average spend per ad.
+- Table just looks at TV, Radio, Print, Online, Out of Home.
+- This table will ingnore Other, Job Posting, Sports, Promotion, because these are unclear. Other is a large percentage of the ad spend, which is disconcerting, because it is a large and opaque catchall.
+
+## Table Agency Ad Spends by Media Type for Top-10 Radio Buyers:
+- Look at the percent of agency spends across TV, Radio, Print, Online, Out of Home.
+- Top 10 = DOHMH, DOT, DOC, NYC Public Schools, DSS, H+H, ACS, NYPD, RJC, DSNY
+- This table will ingnore Other, Job Posting, Sports, Promotion, because these are unclear. Other is a large percentage of the ad spend, which is disconcerting, because it is a large and opaque catchall.
+
+## Radio Spend by Year:
+- Which year saw the biggest spend on radio?
+- the drop after 2023, budget cuts caused by end of COVID stim money, see report from ECM to coroborate this.
+
+## Table Yearly Radio Spend by Language:
+- It shows how over short time, 22-25, English has consolidated to 60% of the ad buy market for ECM.
+
+## Spend Parity Index:
+- Formula: (2022–2025 Total Spend % / home speakers of language as % of NYC pop)
+
+## The Top and Bottom 15 Radio Stations by Total Ad Buys 22-25:
+- Show station name, total spend, Percent of total, and how the station is "indentified" in terms of what community it serves by the MOECM database.
+- Analysis will show concentration of corporate media at top and smaller indie stations at the bottom. Some are stations are some are programs, which split broadcast time on radio stations. FCC Rules on Share time
