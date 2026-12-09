@@ -2,8 +2,8 @@
 
 Provides functions to load the ad-spend CSV, parse start dates (with a
 Fiscal Year fallback when years are omitted or multiple run dates are listed),
-clean net spend amounts, standardize agency names, and normalize/explode
-language labels into standardized and catch-all categories.
+clean net spend amounts, standardize agency and media outlet names, and
+normalize/explode language labels into standardized and catch-all categories.
 
 Calling clean_ECM_ad_spend_data() produces two DataFrames:
 ad_spends and ad_spends_exploded_languages
@@ -15,6 +15,28 @@ import pandas as pd
 AGENCY_MAP = {
     'nycps': 'NYC Public Schools',
     'nyc public schools': 'NYC Public Schools',
+}
+
+OUTLET_MAP = {
+    'audacy (1010 wins)': '1010 WINS',
+    'hot97': 'Hot 97',
+    'hot 97': 'Hot 97',
+    'k-radio am 1660': 'K-Radio AM 1660',
+    'rusa radio, inc.': 'RUSA Radio, Inc.',
+    'sunuafrik': 'Sunuafrik Radio',
+    'sunuafrik radio': 'Sunuafrik Radio',
+    'aktina': 'Aktina FM Radio',
+    'aktina fm radio': 'Aktina FM Radio',
+    'radio rampa': 'Radio Rampa LLC',
+    'radio rampa llc': 'Radio Rampa LLC',
+    'radio zindagi': 'WBWD - Radio Zindagi',
+    'wbwd - radio zindagi': 'WBWD - Radio Zindagi',
+    '711 wor': 'WOR-AM 711 - The Voice of New York',
+    'wor-am - the voice of new york': 'WOR-AM 711 - The Voice of New York',
+    'whqht': 'Hot 105 (WHQT)',
+    'hot 105 (whqt)': 'Hot 105 (WHQT)',
+    'fm87.7 voice of ny radio korea': 'Voice of NY Radio Korea FM 87.7',
+    'voice of ny radio korea': 'Voice of NY Radio Korea'
 }
 
 LANGUAGE_MAP = {
@@ -103,6 +125,19 @@ def clean_agency_name(val):
     return AGENCY_MAP.get(cleaned.lower(), cleaned)
 
 
+def clean_outlet_name(val):
+    """Normalize whitespace, encoding artifacts, and known duplicates in outlet names."""
+    if pd.isna(val):
+        return val
+    cleaned = re.sub(r'\s+', ' ', str(val).strip())
+    if not cleaned:
+        return val
+    if cleaned.startswith('WQBU'):
+        return 'WQBU - Qué Buena Nueva York'
+    spaced = re.sub(r'(?<=[A-Za-z])(?=\d)', ' ', cleaned)
+    return OUTLET_MAP.get(spaced.lower(), OUTLET_MAP.get(cleaned.lower(), cleaned))
+
+
 def clean_language_cell(val):
     """Split and normalize raw language strings into deduplicated language names."""
     if pd.isna(val):
@@ -141,8 +176,8 @@ def clean_ECM_ad_spend_data(csv_path):
     Returns:
         tuple[pd.DataFrame, pd.DataFrame]: A tuple of ``(ad_spends, ad_spends_exploded_languages)``:
             1. ad_spends: One row per ad purchase with clean dates, net spend
-               amounts over $0, and standardized agency names. Use this for
-               overall totals.
+               amounts over $0, and standardized agency and outlet names. Use
+               this for overall totals.
             2. ad_spends_exploded_languages: The same ad purchases, but if a
                row lists more than one language group, that row repeats once
                for each language in ``Language_List``. Use this to group or
@@ -161,8 +196,12 @@ def clean_ECM_ad_spend_data(csv_path):
     )
     ad_spends = ad_spends[ad_spends['Net Spend Amount'] > 0].copy()
 
-    # 1.3 Standardize Agency names
+    # 1.3 Standardize Agency and Outlet names
     ad_spends['City Agency'] = ad_spends['City Agency'].apply(clean_agency_name)
+    if 'Media Outlet Name (Standardized)' in ad_spends.columns:
+        ad_spends['Media Outlet Name (Standardized)'] = ad_spends[
+            'Media Outlet Name (Standardized)'
+        ].apply(clean_outlet_name)
 
     # 1.4 Standardize messy Language strings and explode into one row per language
     ad_spends_exploded_languages = (

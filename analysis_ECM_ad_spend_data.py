@@ -226,7 +226,8 @@ exploded_radio_all = ad_spends_exploded_languages[
 radio_spend_per_language = (
     summarize_spend(exploded_radio_all, [LANG_COL])
     .sort_values('total_spend', ascending=False)
-    .reset_index(drop=True)
+    .reset_index()
+    .rename(columns={LANG_COL: 'Language'})
 )
 radio_spend_per_language = add_share_pct(
     radio_spend_per_language, 'total_spend', total_radio_spend, 'pct_of_radio_spend'
@@ -317,17 +318,17 @@ agency_langs_summary = (
 output_excel = 'ad_spend_reports_2022_2025.xlsx'
 
 reports_to_export = {
-    '1.1 Total Spend by Media Type': total_media_summary,
-    '1.2 Yearly Spend by Media Type': yearly_media_summary,
-    '1.3 Agency Media by Type': agency_media_summary,
-    '1.4 Agency Media Share & Totals': agency_media_long_summary,
-    '2.1 Yearly Radio Spend Totals': radio_spend_per_year,
-    '2.2 Total Spend by Radio Station': total_spend_per_station,
-    '2.3 Yearly Radio Station Metrics': station_spend_by_year,
-    '2.4 Total Spend by Radio Lang': radio_spend_per_language,
-    '2.5 Yearly Radio Spend by Lang': lang_spend_by_year,
+    '1.1 Total Spend x Media Type': total_media_summary,
+    '1.2 Yearly Spend x Media Type': yearly_media_summary,
+    '1.3 Agency Media x Type': agency_media_summary,
+    '1.4 Agency Media Share + Tot': agency_media_long_summary,
+    '2.1 Yearly Radio Spend': radio_spend_per_year,
+    '2.2 Total Spend x Station': total_spend_per_station,
+    '2.3 Yearly Station Spend': station_spend_by_year,
+    '2.4 Total Spend x Radio Lang': radio_spend_per_language,
+    '2.5 Yearly Radio Spend x Lang': lang_spend_by_year,
     '2.6 Yearly Agency Lang Spend': agency_lang_by_year,
-    '2.7 Agency Lang Counts & Totals': agency_langs_summary,
+    '2.7 Agency Lang Count + Tot': agency_langs_summary,
 }
 
 with pd.ExcelWriter(output_excel, engine='openpyxl') as writer:
