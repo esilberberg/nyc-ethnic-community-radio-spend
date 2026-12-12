@@ -2,15 +2,19 @@
 
 Provides functions to load the ad-spend CSV, parse start dates (with a
 Fiscal Year fallback when years are omitted or multiple run dates are listed),
-clean net spend amounts, standardize agency and media outlet names, and
-normalize/explode language labels into standardized and catch-all categories.
+clean net spend amounts, standardize agency and media outlet names, map media
+types via an Excel codebook, and normalize/explode language labels into
+standardized and catch-all categories.
 
 Calling clean_ECM_ad_spend_data() produces two DataFrames:
 ad_spends and ad_spends_exploded_languages
 """
 
+from pathlib import Path
 import re
 import pandas as pd
+
+CODEBOOK_PATH = 'data/codebook_media_types.xlsx'
 
 AGENCY_MAP = {
     'nycps': 'NYC Public Schools',
@@ -36,7 +40,7 @@ OUTLET_MAP = {
     'whqht': 'Hot 105 (WHQT)',
     'hot 105 (whqt)': 'Hot 105 (WHQT)',
     'fm87.7 voice of ny radio korea': 'Voice of NY Radio Korea FM 87.7',
-    'voice of ny radio korea': 'Voice of NY Radio Korea'
+    'voice of ny radio korea': 'Voice of NY Radio Korea',
 }
 
 LANGUAGE_MAP = {
@@ -138,6 +142,32 @@ def clean_outlet_name(val):
     return OUTLET_MAP.get(spaced.lower(), OUTLET_MAP.get(cleaned.lower(), cleaned))
 
 
+def build_media_type_lookup(codebook_path=CODEBOOK_PATH, sheet_name='Data'):
+    """Build a (Media Type (Standardized), Media Type (Agency submission)) -> Code dict."""
+    if not codebook_path or not Path(codebook_path).exists():
+        return {}
+    codebook_df = pd.read_excel(codebook_path, sheet_name=sheet_name)
+    return {
+        (
+            '' if pd.isna(row['Media Type (Standardized)']) else str(row['Media Type (Standardized)']).strip(),
+            '' if pd.isna(row['Media Type (Agency submission)']) else str(row['Media Type (Agency submission)']).strip(),
+        ): row['Code']
+        for _, row in codebook_df.iterrows()
+    }
+
+
+def map_media_type(val, lookup=None):
+    """Map a (Media Type (Standardized), Media Type (Agency submission)) tuple to a codebook Code."""
+    if not lookup or not isinstance(val, tuple) or len(val) != 2:
+        return None
+    std_val, agency_val = val
+    key = (
+        '' if pd.isna(std_val) else str(std_val).strip(),
+        '' if pd.isna(agency_val) else str(agency_val).strip(),
+    )
+    return lookup.get(key)
+
+
 def clean_language_cell(val):
     """Split and normalize raw language strings into deduplicated language names."""
     if pd.isna(val):
@@ -166,24 +196,25 @@ def map_to_catchall_languages(lang_list):
     return mapped_list
 
 
-def clean_ECM_ad_spend_data(csv_path):
+def clean_ECM_ad_spend_data(csv_path, codebook_path=CODEBOOK_PATH):
     """Clean Mayor's Office of Ethnic and Community Media (MOECM) Local Law 83
     City Agency Advertising Spend data.
 
     Args:
         csv_path: Path or file-like object for the raw ad-spend CSV file.
+        codebook_path: Optional path to the Excel media-type codebook workbook.
 
     Returns:
         tuple[pd.DataFrame, pd.DataFrame]: A tuple of ``(ad_spends, ad_spends_exploded_languages)``:
             1. ad_spends: One row per ad purchase with clean dates, net spend
-               amounts over $0, and standardized agency and outlet names. Use
-               this for overall totals.
+               amounts over $0, standardized agency/outlet names, and a
+               ``Media Type (Codebook)`` column when a codebook is available.
+               Use this for overall totals.
             2. ad_spends_exploded_languages: The same ad purchases, but if a
                row lists more than one language group, that row repeats once
                for each language in ``Language_List``. Use this to group or
                count spending by language.
     """
-
     ad_spends = pd.read_csv(csv_path)
 
     # 1.1 Clean Dates
@@ -196,12 +227,24 @@ def clean_ECM_ad_spend_data(csv_path):
     )
     ad_spends = ad_spends[ad_spends['Net Spend Amount'] > 0].copy()
 
-    # 1.3 Standardize Agency and Outlet names
+    # 1.3 Standardize Agency, Outlet names, and Media Type codebook mapping
     ad_spends['City Agency'] = ad_spends['City Agency'].apply(clean_agency_name)
     if 'Media Outlet Name (Standardized)' in ad_spends.columns:
         ad_spends['Media Outlet Name (Standardized)'] = ad_spends[
             'Media Outlet Name (Standardized)'
         ].apply(clean_outlet_name)
+
+    media_lookup = build_media_type_lookup(codebook_path)
+    if media_lookup and {'Media Type (Standardized)', 'Media Type (Agency submission)'}.issubset(
+        ad_spends.columns
+    ):
+        pair_series = pd.Series(
+            zip(ad_spends['Media Type (Standardized)'], ad_spends['Media Type (Agency submission)']),
+            index=ad_spends.index,
+        )
+        ad_spends['Media Type (Codebook)'] = pair_series.apply(
+            lambda pair: map_media_type(pair, media_lookup)
+        )
 
     # 1.4 Standardize messy Language strings and explode into one row per language
     ad_spends_exploded_languages = (

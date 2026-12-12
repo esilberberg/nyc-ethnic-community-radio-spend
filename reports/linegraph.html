@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Percent of Ad Buy by Media (2022–2025)</title>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <style>
+    :root {
+      --dark: #222;
+      --light: #c0c1c4;
+    }
+    body {
+      font-family: sans-serif;
+      margin: 50px;
+      color: var(--dark);
+    }
+    .axis-label {
+      font-size: 14px;
+      font-weight: 600;
+      fill: var(--dark);
+    }
+    .x-axis .tick text {
+      font-size: 12px;
+    }
+    .y-axis .tick text {
+      font-size: 12px;
+    }
+    .grid line {
+      stroke: var(--light);
+      stroke-dasharray: 2,2;
+    }
+    .grid path {
+      stroke-width: 0;
+    }
+    .line {
+      fill: none;
+      stroke-width: 2.5px;
+    }
+    .legend-item {
+      cursor: pointer;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="chart"></div>
+
+  <script>
+    const rawData = [
+      // {"Media": "Other", "2022": 16.9, "2023": 33.79, "2024": 1.68, "2025": 3.47},
+      {"Media": "TV", "2022": 39.1, "2023": 18.04, "2024": 8.84, "2025": 10.82},
+      {"Media": "Radio", "2022": 15.96, "2023": 16.03, "2024": 17.01, "2025": 16.43},
+      {"Media": "Print", "2022": 11.5, "2023": 7.28, "2024": 8.28, "2025": 7.34},
+      {"Media": "Online", "2022": 7.89, "2023": 10.45, "2024": 23.31, "2025": 26.05},
+      {"Media": "Digital Publications", "2022": 5.66, "2023": 8.56, "2024": 7.15, "2025": 6.4},
+      {"Media": "Out-of-Home", "2022": 1.66, "2023": 4.9, "2024": 33.27, "2025": 29.05} 
+    ];
+
+    const years = [2022, 2023, 2024, 2025];
+
+    // Transform table rows into series: [{ media, values: [{ year, value }] }]
+    const series = rawData.map(row => ({
+      media: row.Media,
+      values: years.map(year => ({
+        year,
+        value: row[year]
+      }))
+    }));
+
+    const margin = { top: 20, right: 170, bottom: 45, left: 100 };
+    const width = 840 - margin.left - margin.right;
+    const height = 420 - margin.top - margin.bottom;
+
+    const svg = d3.select("#chart")
+      .append("svg")
+      .attr("width", width + margin.left + margin.right)
+      .attr("height", height + margin.top + margin.bottom)
+      .append("g")
+      .attr("transform", `translate(${margin.left},${margin.top})`);
+
+    // Scales
+    const x = d3.scalePoint()
+      .domain(years)
+      .range([0, width])
+      .padding(0.2);
+
+    const maxVal = d3.max(series, s => d3.max(s.values, d => d.value));
+    const y = d3.scaleLinear()
+      .domain([0, Math.ceil(maxVal / 5) * 5])
+      .range([height, 0]);
+
+    // Explicit color mapping so "Other" is black and every media type has a unique color
+    const paletteMap = {
+      "Other": "#111111",
+      "TV": "#2563eb",
+      "Radio": "#16a34a",
+      "Online": "#d97706",
+      "Out-of-Home": "#dc2626",
+      "Print": "#7c3aed",
+      "Digital Publications": "#0891b2"
+    };
+
+    const mediaList = rawData.map(d => d.Media);
+    const color = d3.scaleOrdinal()
+      .domain(mediaList)
+      .range(mediaList.map(m => paletteMap[m] ?? "#64748b"));
+
+    // Horizontal gridlines
+    svg.append("g")
+      .attr("class", "grid")
+      .call(d3.axisLeft(y).tickSize(-width).tickFormat(""));
+
+    // X Axis
+    svg.append("g")
+      .attr("class", "x-axis")
+      .attr("transform", `translate(0,${height})`)
+      .call(d3.axisBottom(x).tickFormat(d3.format("d")));
+
+    svg.append("text")
+      .attr("class", "axis-label")
+      .attr("x", width / 2)
+      .attr("y", height + 36)
+      .attr("text-anchor", "middle")
+      .text("Year");
+
+    // Y Axis
+    svg.append("g")
+      .attr("class", "y-axis")
+      .call(d3.axisLeft(y).ticks(8).tickFormat(d => `${d}`));
+
+    svg.append("text")
+      .attr("class", "axis-label")
+      .attr("transform", "rotate(-90)")
+      .attr("x", -height / 2)
+      .attr("y", -50)
+      .attr("text-anchor", "middle")
+      .text("Percent of Ad Buy (%)");
+
+    // Line generator
+    const line = d3.line()
+      .x(d => x(d.year))
+      .y(d => y(d.value));
+
+    // Draw lines
+    const mediaGroups = svg.selectAll(".media-series")
+      .data(series)
+      .enter()
+      .append("g")
+      .attr("class", "media-series");
+
+    mediaGroups.append("path")
+      .attr("class", "line")
+      .attr("stroke", d => color(d.media))
+      .attr("d", d => line(d.values));
+
+    // Draw points on each year
+    mediaGroups.selectAll("circle")
+      .data(d => d.values.map(v => ({ ...v, media: d.media })))
+      .enter()
+      .append("circle")
+      .attr("cx", d => x(d.year))
+      .attr("cy", d => y(d.value))
+      .attr("r", 4)
+      .attr("fill", d => color(d.media))
+      .append("title")
+      .text(d => `${d.media} (${d.year}): ${d.value.toFixed(2)}%`);
+
+    // Legend
+    const legend = svg.append("g")
+      .attr("transform", `translate(${width + 20}, 10)`);
+
+    mediaList.forEach((mediaName, i) => {
+      const item = legend.append("g")
+        .attr("class", "legend-item")
+        .attr("transform", `translate(0, ${i * 24})`);
+
+      item.append("rect")
+        .attr("width", 14)
+        .attr("height", 14)
+        .attr("rx", 2)
+        .attr("fill", color(mediaName));
+
+      item.append("text")
+        .attr("x", 20)
+        .attr("y", 11)
+        .text(mediaName);
+    });
+  </script>
+</body>
+</html>

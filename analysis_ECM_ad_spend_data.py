@@ -8,13 +8,12 @@ TARGET_YEARS = [2022, 2023, 2024, 2025]
 YEAR_SPAN_SUFFIX = f'{TARGET_YEARS[0]}_{TARGET_YEARS[-1]}'
 
 AGENCY_COL = 'City Agency'
-MEDIA_STD_COL = 'Media Type (Standardized)'
+MEDIA_TYP_COL = 'Media Type (Codebook)'
 OUTLET_COL = 'Media Outlet Name (Standardized)'
 LANG_COL = 'Language_List'
 SPEND_COL = 'Net Spend Amount'
 DATE_COL = 'Run Start Date'
 YEAR_COL = 'Year'
-MEDIA_GROUP_COL = 'Media_Group'
 
 
 def add_share_pct(df, value_col, denom, out_col):
@@ -66,21 +65,6 @@ exploded_filtered = exploded_filtered[exploded_filtered[YEAR_COL].isin(TARGET_YE
 
 
 # 1. ------------------ Analysis of Ad Spend by Media Type ------------------
-online_ads = ['Digital', 'Search', 'Digital Publications', 'Social Media', 'digital', 'Programmatic']
-out_of_home_ads = ['Out of Home', 'Digital Out of Home']
-
-media_group_map = {
-    **{val: 'Online' for val in online_ads},
-    **{val: 'Out of Home' for val in out_of_home_ads},
-}
-
-ad_spends_filtered[MEDIA_GROUP_COL] = (
-    ad_spends_filtered[MEDIA_STD_COL]
-    .map(media_group_map)
-    .fillna(ad_spends_filtered[MEDIA_STD_COL])
-)
-
-
 def summarize_media(df, group_cols, yearly=False):
     """Build media summary overall or within each year."""
     summary = summarize_spend(df, group_cols).reset_index()
@@ -101,26 +85,37 @@ def summarize_media(df, group_cols, yearly=False):
 
 
 # 1.1 *** Total ad spend per media type ***
-total_media_summary = summarize_media(ad_spends_filtered, [MEDIA_GROUP_COL], yearly=False)
+total_media_summary = summarize_media(ad_spends_filtered, [MEDIA_TYP_COL], yearly=False)
 
-# 1.2 *** Per-year (2022-2025) ad spend by media type ***
-yearly_media_summary = summarize_media(ad_spends_filtered, [YEAR_COL, MEDIA_GROUP_COL], yearly=True)
+# 1.2 *** Per-year (2022-2025) ad spend by media type (consistent order each year) ***
+media_type_order = total_media_summary[MEDIA_TYP_COL].dropna().tolist()
+
+yearly_media_summary = summarize_media(ad_spends_filtered, [YEAR_COL, MEDIA_TYP_COL], yearly=True)
+yearly_media_summary[MEDIA_TYP_COL] = pd.Categorical(
+    yearly_media_summary[MEDIA_TYP_COL],
+    categories=media_type_order,
+    ordered=True,
+)
+yearly_media_summary = (
+    yearly_media_summary.sort_values([YEAR_COL, MEDIA_TYP_COL], ascending=[True, True])
+    .reset_index(drop=True)
+)
 
 # 1.3 *** Agency spend per media type ***
 agency_total_col = f'Agency_Total_{YEAR_SPAN_SUFFIX}'
 long_agency_media = (
-    ad_spends_filtered.groupby([AGENCY_COL, MEDIA_GROUP_COL], dropna=False)[SPEND_COL]
+    ad_spends_filtered.groupby([AGENCY_COL, MEDIA_TYP_COL], dropna=False)[SPEND_COL]
     .sum()
     .reset_index(name='spend')
 )
 media_col_order = (
-    long_agency_media.groupby(MEDIA_GROUP_COL, dropna=False)['spend']
+    long_agency_media.groupby(MEDIA_TYP_COL, dropna=False)['spend']
     .sum()
     .sort_values(ascending=False)
     .index.tolist()
 )
 agency_media_summary = (
-    long_agency_media.pivot(index=AGENCY_COL, columns=MEDIA_GROUP_COL, values='spend')
+    long_agency_media.pivot(index=AGENCY_COL, columns=MEDIA_TYP_COL, values='spend')
     .reindex(columns=media_col_order, fill_value=0.0)
     .fillna(0.0)
 )
@@ -134,7 +129,7 @@ agency_media_summary = (
 
 # 1.4 *** Total Agency spend per media type ***
 agency_media_long_summary = (
-    ad_spends_filtered.groupby([AGENCY_COL, MEDIA_GROUP_COL], dropna=False)[SPEND_COL]
+    ad_spends_filtered.groupby([AGENCY_COL, MEDIA_TYP_COL], dropna=False)[SPEND_COL]
     .sum()
     .reset_index(name=f'Spend_{YEAR_SPAN_SUFFIX}')
 )
@@ -148,7 +143,7 @@ agency_media_long_summary = (
         agency_media_long_summary[agency_total_col],
         'Pct_of_Agency_Spend',
     )
-    .rename(columns={AGENCY_COL: 'Agency', MEDIA_GROUP_COL: 'Media Type'})[[
+    .rename(columns={AGENCY_COL: 'Agency', MEDIA_TYP_COL: 'Media Type'})[[
         'Agency',
         'Media Type',
         f'Spend_{YEAR_SPAN_SUFFIX}',
@@ -161,7 +156,7 @@ agency_media_long_summary = (
 
 
 # 2. ------------------ Analysis of Ad Spend for Radio ------------------
-ad_spends_radio = ad_spends[ad_spends[MEDIA_STD_COL].str.contains('radio', case=False, na=False)].copy()
+ad_spends_radio = ad_spends[ad_spends[MEDIA_TYP_COL] == 'Radio'].copy()
 total_radio_spend = ad_spends_radio[SPEND_COL].sum()
 
 # 2.1 *** Total ad spend per year ***
@@ -221,7 +216,7 @@ station_spend_by_year = (
 
 # 2.4 *** Total spend per language ***
 exploded_radio_all = ad_spends_exploded_languages[
-    ad_spends_exploded_languages[MEDIA_STD_COL].str.contains('radio', case=False, na=False)
+    ad_spends_exploded_languages[MEDIA_TYP_COL] == 'Radio'
 ]
 radio_spend_per_language = (
     summarize_spend(exploded_radio_all, [LANG_COL])
@@ -236,7 +231,7 @@ radio_spend_per_language = add_share_pct(
 
 # 2.5 *** Spend per language per year ***
 exploded_radio_yr = exploded_filtered[
-    exploded_filtered[MEDIA_STD_COL].str.contains('radio', case=False, na=False)
+    exploded_filtered[MEDIA_TYP_COL] == 'Radio'
 ]
 long_lang_year = (
     exploded_radio_yr.groupby([YEAR_COL, LANG_COL], dropna=False)[SPEND_COL]
