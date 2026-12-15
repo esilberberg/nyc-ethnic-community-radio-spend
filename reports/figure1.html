@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Percent of Ad Buy by Media (2022–2025)</title>
+  <title>Ad Buy by Media & Total Spend (2022–2025)</title>
   <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
   <style>
     :root {
@@ -13,6 +13,9 @@
       font-family: sans-serif;
       margin: 50px;
       color: var(--dark);
+    }
+    .figure-block {
+      margin-bottom: 56px;
     }
     .toolbar {
       margin-bottom: 16px;
@@ -35,9 +38,7 @@
       font-weight: 600;
       fill: var(--dark);
     }
-    .x-axis .tick text {
-      font-size: 12px;
-    }
+    .x-axis .tick text,
     .y-axis .tick text {
       font-size: 12px;
     }
@@ -56,15 +57,93 @@
       cursor: pointer;
       font-size: 12px;
     }
+    .bar-value-label {
+      font-size: 12px;
+      font-weight: 600;
+      fill: var(--dark);
+    }
+    .bar-yoy-label {
+      font-size: 11px;
+      fill: #555;
+    }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <button id="export-png-btn" type="button">Export as PNG</button>
+  <!-- FIGURE 1: Percent of Ad Buy by Media -->
+  <div class="figure-block">
+    <div class="toolbar">
+      <button id="export-png-btn-1" type="button">Export Figure 1 as PNG</button>
+    </div>
+    <div id="chart-media"></div>
   </div>
-  <div id="chart"></div>
+
+  <!-- FIGURE 2: Total Spend & YoY Change -->
+  <div class="figure-block">
+    <div class="toolbar">
+      <button id="export-png-btn-2" type="button">Export Figure 2 as PNG</button>
+    </div>
+    <div id="chart-spend"></div>
+  </div>
 
   <script>
+    // ==========================================
+    // SHARED EXPORT UTILITY
+    // ==========================================
+    function exportSvgToPng(svgElement, filename, scale = 2) {
+      const clonedSvg = svgElement.cloneNode(true);
+      const totalWidth = +svgElement.getAttribute("width");
+      const totalHeight = +svgElement.getAttribute("height");
+
+      const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
+      styleEl.textContent = `
+        text { font-family: sans-serif; }
+        .axis-label { font-size: 14px; font-weight: 600; fill: #222; }
+        .x-axis .tick text, .y-axis .tick text { font-size: 12px; fill: #222; }
+        .grid line { stroke: #c0c1c4; stroke-dasharray: 2,2; }
+        .grid path { stroke-width: 0; }
+        .line { fill: none; stroke-width: 2.5px; }
+        .legend-item { font-size: 12px; fill: #222; }
+        .bar-value-label { font-size: 12px; font-weight: 600; fill: #222; }
+        .bar-yoy-label { font-size: 11px; fill: #555; }
+      `;
+      clonedSvg.insertBefore(styleEl, clonedSvg.firstChild);
+
+      const serializer = new XMLSerializer();
+      const svgString = serializer.serializeToString(clonedSvg);
+      const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(svgBlob);
+
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = totalWidth * scale;
+        canvas.height = totalHeight * scale;
+
+        const ctx = canvas.getContext("2d");
+        ctx.scale(scale, scale);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, totalWidth, totalHeight);
+        ctx.drawImage(img, 0, 0, totalWidth, totalHeight);
+        URL.revokeObjectURL(url);
+
+        canvas.toBlob(blob => {
+          if (!blob) return;
+          const pngUrl = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = pngUrl;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(pngUrl);
+        }, "image/png");
+      };
+      img.src = url;
+    }
+
+    // ==========================================
+    // FIGURE 1: Percent of Ad Buy by Media
+    // ==========================================
     const rawData = [
       // {"Media": "Other", "2022": 16.9, "2023": 33.79, "2024": 1.68, "2025": 3.47},
       {"Media": "TV", "2022": 39.1, "2023": 18.04, "2024": 8.84, "2025": 10.82},
@@ -85,33 +164,33 @@
       }))
     }));
 
-    const margin = { top: 20, right: 170, bottom: 45, left: 100 };
-    const width = 840 - margin.left - margin.right;
-    const height = 420 - margin.top - margin.bottom;
-    const totalWidth = width + margin.left + margin.right;
-    const totalHeight = height + margin.top + margin.bottom;
+    const margin1 = { top: 20, right: 170, bottom: 45, left: 100 };
+    const width1 = 840 - margin1.left - margin1.right;
+    const height1 = 420 - margin1.top - margin1.bottom;
+    const totalWidth1 = width1 + margin1.left + margin1.right;
+    const totalHeight1 = height1 + margin1.top + margin1.bottom;
 
-    const svgRoot = d3.select("#chart")
+    const svgRoot1 = d3.select("#chart-media")
       .append("svg")
       .attr("id", "ad-chart-svg")
       .attr("xmlns", "http://www.w3.org/2000/svg")
-      .attr("width", totalWidth)
-      .attr("height", totalHeight)
-      .attr("viewBox", `0 0 ${totalWidth} ${totalHeight}`);
+      .attr("width", totalWidth1)
+      .attr("height", totalHeight1)
+      .attr("viewBox", `0 0 ${totalWidth1} ${totalHeight1}`);
 
-    const svg = svgRoot
+    const svg1 = svgRoot1
       .append("g")
-      .attr("transform", `translate(${margin.left},${margin.top})`);
+      .attr("transform", `translate(${margin1.left},${margin1.top})`);
 
-    const x = d3.scalePoint()
+    const x1 = d3.scalePoint()
       .domain(years)
-      .range([0, width])
+      .range([0, width1])
       .padding(0.2);
 
-    const maxVal = d3.max(series, s => d3.max(s.values, d => d.value));
-    const y = d3.scaleLinear()
-      .domain([0, Math.ceil(maxVal / 5) * 5])
-      .range([height, 0]);
+    const maxVal1 = d3.max(series, s => d3.max(s.values, d => d.value));
+    const y1 = d3.scaleLinear()
+      .domain([0, Math.ceil(maxVal1 / 5) * 5])
+      .range([height1, 0]);
 
     const paletteMap = {
       "Other": "#111111",
@@ -128,39 +207,39 @@
       .domain(mediaList)
       .range(mediaList.map(m => paletteMap[m] ?? "#64748b"));
 
-    svg.append("g")
+    svg1.append("g")
       .attr("class", "grid")
-      .call(d3.axisLeft(y).tickSize(-width).tickFormat(""));
+      .call(d3.axisLeft(y1).tickSize(-width1).tickFormat(""));
 
-    svg.append("g")
+    svg1.append("g")
       .attr("class", "x-axis")
-      .attr("transform", `translate(0,${height})`)
-      .call(d3.axisBottom(x).tickFormat(d3.format("d")));
+      .attr("transform", `translate(0,${height1})`)
+      .call(d3.axisBottom(x1).tickFormat(d3.format("d")));
 
-    svg.append("text")
+    svg1.append("text")
       .attr("class", "axis-label")
-      .attr("x", width / 2)
-      .attr("y", height + 36)
+      .attr("x", width1 / 2)
+      .attr("y", height1 + 36)
       .attr("text-anchor", "middle")
       .text("Year");
 
-    svg.append("g")
+    svg1.append("g")
       .attr("class", "y-axis")
-      .call(d3.axisLeft(y).ticks(8).tickFormat(d => `${d}`));
+      .call(d3.axisLeft(y1).ticks(8).tickFormat(d => `${d}`));
 
-    svg.append("text")
+    svg1.append("text")
       .attr("class", "axis-label")
       .attr("transform", "rotate(-90)")
-      .attr("x", -height / 2)
+      .attr("x", -height1 / 2)
       .attr("y", -50)
       .attr("text-anchor", "middle")
       .text("Percent of Ad Buy (%)");
 
     const line = d3.line()
-      .x(d => x(d.year))
-      .y(d => y(d.value));
+      .x(d => x1(d.year))
+      .y(d => y1(d.value));
 
-    const mediaGroups = svg.selectAll(".media-series")
+    const mediaGroups = svg1.selectAll(".media-series")
       .data(series)
       .enter()
       .append("g")
@@ -175,15 +254,15 @@
       .data(d => d.values.map(v => ({ ...v, media: d.media })))
       .enter()
       .append("circle")
-      .attr("cx", d => x(d.year))
-      .attr("cy", d => y(d.value))
+      .attr("cx", d => x1(d.year))
+      .attr("cy", d => y1(d.value))
       .attr("r", 4)
       .attr("fill", d => color(d.media))
       .append("title")
       .text(d => `${d.media} (${d.year}): ${d.value.toFixed(2)}%`);
 
-    const legend = svg.append("g")
-      .attr("transform", `translate(${width + 20}, 10)`);
+    const legend = svg1.append("g")
+      .attr("transform", `translate(${width1 + 20}, 10)`);
 
     mediaList.forEach((mediaName, i) => {
       const item = legend.append("g")
@@ -202,60 +281,131 @@
         .text(mediaName);
     });
 
-    function exportSvgToPng(svgElement, filename = "ad-buy-by-media-2022-2025.png", scale = 2) {
-      const clonedSvg = svgElement.cloneNode(true);
+    document.getElementById("export-png-btn-1").addEventListener("click", () => {
+      exportSvgToPng(document.getElementById("ad-chart-svg"), "ad-buy-by-media-2022-2025.png");
+    });
 
-      // Embed CSS rules inside the cloned SVG so styles survive serialization
-      const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
-      styleEl.textContent = `
-        text { font-family: sans-serif; }
-        .axis-label { font-size: 14px; font-weight: 600; fill: #222; }
-        .x-axis .tick text, .y-axis .tick text { font-size: 12px; fill: #222; }
-        .grid line { stroke: #c0c1c4; stroke-dasharray: 2,2; }
-        .grid path { stroke-width: 0; }
-        .line { fill: none; stroke-width: 2.5px; }
-        .legend-item { font-size: 12px; fill: #222; }
-      `;
-      clonedSvg.insertBefore(styleEl, clonedSvg.firstChild);
+    // ==========================================
+    // FIGURE 2: Total Spend & YoY Change
+    // ==========================================
+    const spendRaw = [
+      { year: 2022, spend: 6198993 },
+      { year: 2023, spend: 6673808 },
+      { year: 2024, spend: 5244894 },
+      { year: 2025, spend: 3206434 }
+    ];
 
-      const serializer = new XMLSerializer();
-      const svgString = serializer.serializeToString(clonedSvg);
-      const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(svgBlob);
+    // Calculate YoY change dynamically
+    const spendData = spendRaw.map((d, i) => {
+      if (i === 0) return { ...d, yoyDiff: null, yoyPct: null };
+      const prev = spendRaw[i - 1].spend;
+      const yoyDiff = d.spend - prev;
+      const yoyPct = (yoyDiff / prev) * 100;
+      return { ...d, yoyDiff, yoyPct };
+    });
 
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = totalWidth * scale;
-        canvas.height = totalHeight * scale;
+    const margin2 = { top: 42, right: 170, bottom: 45, left: 100 };
+    const width2 = 840 - margin2.left - margin2.right;
+    const height2 = 380 - margin2.top - margin2.bottom;
+    const totalWidth2 = width2 + margin2.left + margin2.right;
+    const totalHeight2 = height2 + margin2.top + margin2.bottom;
 
-        const ctx = canvas.getContext("2d");
-        ctx.scale(scale, scale);
+    const svgRoot2 = d3.select("#chart-spend")
+      .append("svg")
+      .attr("id", "total-spend-svg")
+      .attr("xmlns", "http://www.w3.org/2000/svg")
+      .attr("width", totalWidth2)
+      .attr("height", totalHeight2)
+      .attr("viewBox", `0 0 ${totalWidth2} ${totalHeight2}`);
 
-        // Fill white background (SVG defaults to transparent)
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, totalWidth, totalHeight);
+    const svg2 = svgRoot2
+      .append("g")
+      .attr("transform", `translate(${margin2.left},${margin2.top})`);
 
-        ctx.drawImage(img, 0, 0, totalWidth, totalHeight);
-        URL.revokeObjectURL(url);
+    const x2 = d3.scaleBand()
+      .domain(spendData.map(d => d.year))
+      .range([0, width2])
+      .padding(0.42);
 
-        canvas.toBlob(blob => {
-          if (!blob) return;
-          const pngUrl = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = pngUrl;
-          link.download = filename;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-          URL.revokeObjectURL(pngUrl);
-        }, "image/png");
-      };
-      img.src = url;
-    }
+    const y2 = d3.scaleLinear()
+      .domain([0, 8000000])
+      .range([height2, 0]);
 
-    document.getElementById("export-png-btn").addEventListener("click", () => {
-      exportSvgToPng(document.getElementById("ad-chart-svg"));
+    svg2.append("g")
+      .attr("class", "grid")
+      .call(d3.axisLeft(y2).ticks(8).tickSize(-width2).tickFormat(""));
+
+    svg2.append("g")
+      .attr("class", "x-axis")
+      .attr("transform", `translate(0,${height2})`)
+      .call(d3.axisBottom(x2).tickFormat(d3.format("d")));
+
+    svg2.append("text")
+      .attr("class", "axis-label")
+      .attr("x", width2 / 2)
+      .attr("y", height2 + 36)
+      .attr("text-anchor", "middle")
+      .text("Year");
+
+    svg2.append("g")
+      .attr("class", "y-axis")
+      .call(
+        d3.axisLeft(y2)
+          .ticks(8)
+          .tickFormat(d => `$${(d / 1e6).toFixed(0)}M`)
+      );
+
+    svg2.append("text")
+      .attr("class", "axis-label")
+      .attr("transform", "rotate(-90)")
+      .attr("x", -height2 / 2)
+      .attr("y", -55)
+      .attr("text-anchor", "middle")
+      .text("Total Ad Spend ($)");
+
+    const bars = svg2.selectAll(".spend-bar-group")
+      .data(spendData)
+      .enter()
+      .append("g")
+      .attr("class", "spend-bar-group");
+
+    bars.append("rect")
+      .attr("x", d => x2(d.year))
+      .attr("y", d => y2(d.spend))
+      .attr("width", x2.bandwidth())
+      .attr("height", d => height2 - y2(d.spend))
+      .attr("fill", "#16a34a")
+      .attr("rx", 2)
+      .append("title")
+      .text(d => {
+        const base = `${d.year}: $${d3.format(",")(d.spend)}`;
+        if (d.yoyPct === null) return base;
+        const sign = d.yoyPct >= 0 ? "+" : "";
+        return `${base} (${sign}${d.yoyPct.toFixed(2)}% YoY)`;
+      });
+
+    // Dollar label above bar
+    bars.append("text")
+      .attr("class", "bar-value-label")
+      .attr("x", d => x2(d.year) + x2.bandwidth() / 2)
+      .attr("y", d => (d.yoyPct === null ? y2(d.spend) - 8 : y2(d.spend) - 21))
+      .attr("text-anchor", "middle")
+      .text(d => `$${(d.spend / 1e6).toFixed(2)}M`);
+
+    // YoY % label directly beneath the dollar label
+    bars.filter(d => d.yoyPct !== null)
+      .append("text")
+      .attr("class", "bar-yoy-label")
+      .attr("x", d => x2(d.year) + x2.bandwidth() / 2)
+      .attr("y", d => y2(d.spend) - 7)
+      .attr("text-anchor", "middle")
+      .text(d => {
+        const sign = d.yoyPct >= 0 ? "+" : "";
+        return `(${sign}${d.yoyPct.toFixed(1)}% YoY)`;
+      });
+
+    document.getElementById("export-png-btn-2").addEventListener("click", () => {
+      exportSvgToPng(document.getElementById("total-spend-svg"), "total-ad-spend-2022-2025.png");
     });
   </script>
 </body>

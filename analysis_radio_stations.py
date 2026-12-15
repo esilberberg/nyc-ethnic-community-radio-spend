@@ -1,52 +1,107 @@
+from pathlib import Path
 import pandas as pd
 
-base_path = 'data/Citywide_Marketing_Directories'
-media_col = 'Type of Media'   
-outlet_col = 'Media Outlet Name'         
+script_dir = Path(__file__).resolve().parent
+base_path = Path('data/Citywide_Marketing_Directories')
+years = [2023, 2024, 2025]
 
 dfs = {
-    2023: pd.read_csv(f'{base_path}/2023_Citywide_Marketing_Directory.csv'),
-    2024: pd.read_csv(f'{base_path}/2024_Citywide_Marketing_Directory.csv'),
-    2025: pd.read_csv(f'{base_path}/2025_Citywide_Marketing_Directory.csv'),
+    yr: pd.read_csv(base_path / f'{yr}_Citywide_Marketing_Directory.csv')
+    for yr in years
 }
 
-def filter_radio(df, col=media_col):
-    return df[df[col].str.contains('radio', case=False, na=False)].copy()
 
-def get_stations(df, col=outlet_col):
-    return set(df[col].dropna().str.strip())
+def resolve_col(df: pd.DataFrame, candidates: list[str]) -> str | None:
+    """Return the first matching column name (case-insensitive fallback)."""
+    lower_map = {c.strip().lower(): c for c in df.columns}
+    for cand in candidates:
+        if cand in df.columns:
+            return cand
+        hit = lower_map.get(cand.strip().lower())
+        if hit:
+            return hit
+    return None
 
-def exploded_counts(df, col, label_name):
-    return (
-        df[col]
-        .dropna()
-        .str.split(r'\s*\|\s*', regex=True)
-        .explode()
-        .str.strip()
-        .value_counts()
-        .reset_index(name='Count')
-        .rename(columns={'index': label_name, col: label_name})
+
+def clean_str(val) -> str | None:
+    if pd.isna(val):
+        return None
+    s = str(val).strip()
+    return s if s and s.lower() not in {'nan', 'none', 'n/a', 'na'} else None
+
+
+def join_unique(series: pd.Series, sep: str = '; ') -> str:
+    seen = {}
+    for item in series:
+        val = clean_str(item)
+        if not val:
+            continue
+        # Split multi-value cells if delimited by semicolons or pipes
+        for part in val.replace('|', ';').split(';'):
+            part_clean = part.strip()
+            if part_clean and part_clean.lower() not in seen:
+                seen[part_clean.lower()] = part_clean
+    return sep.join(seen.values()) if seen else 'Not available'
+
+
+radio_frames = []
+
+for yr, df in dfs.items():
+    df = df.copy()
+    df.columns = [c.strip() for c in df.columns]
+
+    media_col = resolve_col(df, ['Type of Media', 'Media Type'])
+    outlet_col = resolve_col(df, ['Media Outlet Name', 'Outlet Name', 'Media Outlet'])
+    lang_col = resolve_col(df, ['Languages Served', 'Language Served', 'Languages'])
+    comm_gen_col = resolve_col(df, ['Community Served (General)', 'Community (Standard)'])
+    comm_spec_col = resolve_col(df, ['Community Served (Specific)', 'Community (Submission)'])
+    web_col = resolve_col(df, ['Outlet Website', 'Website', 'URL'])
+
+    if not media_col or not outlet_col:
+        raise KeyError(f'Missing required columns in {yr}. Found: {list(df.columns)}')
+
+    mask = df[media_col].astype(str).str.contains('Radio', case=False, na=False)
+    sub = df.loc[mask].copy()
+
+    sub['_year'] = yr
+    sub['_outlet'] = sub[outlet_col].apply(clean_str)
+    sub['_language'] = sub[lang_col] if lang_col else pd.NA
+    sub['_comm_general'] = sub[comm_gen_col] if comm_gen_col else pd.NA
+    sub['_comm_specific'] = sub[comm_spec_col] if comm_spec_col else pd.NA
+    sub['_website'] = sub[web_col] if web_col else pd.NA
+
+    sub = sub.dropna(subset=['_outlet'])
+    radio_frames.append(
+        sub[['_year', '_outlet', '_language', '_comm_general', '_comm_specific', '_website']]
     )
 
-radio_stations = {
-    year: get_stations(filter_radio(df))
-    for year, df in dfs.items()
-}
-df_yearly_counts = pd.DataFrame([
-    {'Year': year, 'Radio Stations': len(radio_stations[year])}
-    for year in [2023, 2024, 2025]
-])
+all_radio = pd.concat(radio_frames, ignore_index=True)
 
-radio_2025 = filter_radio(dfs[2025])
-df_languages = exploded_counts(radio_2025, 'Languages Served', 'Language')
-df_communities = exploded_counts(radio_2025, 'Community Served (General)', 'Community')
+# Normalize outlet name key for deduplication while preserving display name
+all_radio['_outlet_key'] = all_radio['_outlet'].str.lower().str.replace(r'\s+', ' ', regex=True)
 
-output_file = 'analysis_radio_stations.xlsx'
+rows = []
+for key, grp in all_radio.groupby('_outlet_key', sort=True):
+    present_years = ', '.join(str(y) for y in sorted(grp['_year'].unique()))
+    display_name = grp['_outlet'].iloc[0]
 
-with pd.ExcelWriter(output_file, engine='openpyxl') as writer:
-    df_yearly_counts.to_excel(writer, sheet_name='Stations by Year', index=False)
-    radio_2025.to_excel(writer, sheet_name='2025 Radio Stations', index=False)
-    df_languages.to_excel(writer, sheet_name='2025 Languages Served', index=False)
-    df_communities.to_excel(writer, sheet_name='2025 Community Served', index=False)
+    # Combine general and specific community served if both exist
+    comm_gen = join_unique(grp['_comm_general'])
+    comm_spec = join_unique(grp['_comm_specific'])
+    if comm_gen != 'Not available' and comm_spec != 'Not available':
+        community_combined = f'{comm_gen} (Specific: {comm_spec})'
+    elif comm_spec != 'Not available':
+        community_combined = comm_spec
+    else:
+        community_combined = comm_gen
 
-print(f"Analysis completed. Results saved to '{output_file}'.")
+    rows.append({
+        'Radio Station': display_name,
+        'Years Listed': present_years,
+        'Languages Served': join_unique(grp['_language']),
+        'Community Served': community_combined,
+        'Website': join_unique(grp['_website'], sep=', '),
+    })
+
+report_df = pd.DataFrame(rows).sort_values('Radio Station').reset_index(drop=True)
+report_df.to_csv(script_dir / 'unique_radio_stations_2023_2025.csv', index=False)
