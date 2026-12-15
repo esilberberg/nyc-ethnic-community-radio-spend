@@ -14,6 +14,22 @@
       margin: 50px;
       color: var(--dark);
     }
+    .toolbar {
+      margin-bottom: 16px;
+    }
+    button {
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      background: #f8fafc;
+      color: #111;
+    }
+    button:hover {
+      background: #eef2f6;
+    }
     .axis-label {
       font-size: 14px;
       font-weight: 600;
@@ -43,6 +59,9 @@
   </style>
 </head>
 <body>
+  <div class="toolbar">
+    <button id="export-png-btn" type="button">Export as PNG</button>
+  </div>
   <div id="chart"></div>
 
   <script>
@@ -53,12 +72,11 @@
       {"Media": "Print", "2022": 11.5, "2023": 7.28, "2024": 8.28, "2025": 7.34},
       {"Media": "Online", "2022": 7.89, "2023": 10.45, "2024": 23.31, "2025": 26.05},
       {"Media": "Digital Publications", "2022": 5.66, "2023": 8.56, "2024": 7.15, "2025": 6.4},
-      {"Media": "Out-of-Home", "2022": 1.66, "2023": 4.9, "2024": 33.27, "2025": 29.05} 
+      {"Media": "Out-of-Home", "2022": 1.66, "2023": 4.9, "2024": 33.27, "2025": 29.05}
     ];
 
     const years = [2022, 2023, 2024, 2025];
 
-    // Transform table rows into series: [{ media, values: [{ year, value }] }]
     const series = rawData.map(row => ({
       media: row.Media,
       values: years.map(year => ({
@@ -70,15 +88,21 @@
     const margin = { top: 20, right: 170, bottom: 45, left: 100 };
     const width = 840 - margin.left - margin.right;
     const height = 420 - margin.top - margin.bottom;
+    const totalWidth = width + margin.left + margin.right;
+    const totalHeight = height + margin.top + margin.bottom;
 
-    const svg = d3.select("#chart")
+    const svgRoot = d3.select("#chart")
       .append("svg")
-      .attr("width", width + margin.left + margin.right)
-      .attr("height", height + margin.top + margin.bottom)
+      .attr("id", "ad-chart-svg")
+      .attr("xmlns", "http://www.w3.org/2000/svg")
+      .attr("width", totalWidth)
+      .attr("height", totalHeight)
+      .attr("viewBox", `0 0 ${totalWidth} ${totalHeight}`);
+
+    const svg = svgRoot
       .append("g")
       .attr("transform", `translate(${margin.left},${margin.top})`);
 
-    // Scales
     const x = d3.scalePoint()
       .domain(years)
       .range([0, width])
@@ -89,7 +113,6 @@
       .domain([0, Math.ceil(maxVal / 5) * 5])
       .range([height, 0]);
 
-    // Explicit color mapping so "Other" is black and every media type has a unique color
     const paletteMap = {
       "Other": "#111111",
       "TV": "#2563eb",
@@ -105,12 +128,10 @@
       .domain(mediaList)
       .range(mediaList.map(m => paletteMap[m] ?? "#64748b"));
 
-    // Horizontal gridlines
     svg.append("g")
       .attr("class", "grid")
       .call(d3.axisLeft(y).tickSize(-width).tickFormat(""));
 
-    // X Axis
     svg.append("g")
       .attr("class", "x-axis")
       .attr("transform", `translate(0,${height})`)
@@ -123,7 +144,6 @@
       .attr("text-anchor", "middle")
       .text("Year");
 
-    // Y Axis
     svg.append("g")
       .attr("class", "y-axis")
       .call(d3.axisLeft(y).ticks(8).tickFormat(d => `${d}`));
@@ -136,12 +156,10 @@
       .attr("text-anchor", "middle")
       .text("Percent of Ad Buy (%)");
 
-    // Line generator
     const line = d3.line()
       .x(d => x(d.year))
       .y(d => y(d.value));
 
-    // Draw lines
     const mediaGroups = svg.selectAll(".media-series")
       .data(series)
       .enter()
@@ -153,7 +171,6 @@
       .attr("stroke", d => color(d.media))
       .attr("d", d => line(d.values));
 
-    // Draw points on each year
     mediaGroups.selectAll("circle")
       .data(d => d.values.map(v => ({ ...v, media: d.media })))
       .enter()
@@ -165,7 +182,6 @@
       .append("title")
       .text(d => `${d.media} (${d.year}): ${d.value.toFixed(2)}%`);
 
-    // Legend
     const legend = svg.append("g")
       .attr("transform", `translate(${width + 20}, 10)`);
 
@@ -184,6 +200,62 @@
         .attr("x", 20)
         .attr("y", 11)
         .text(mediaName);
+    });
+
+    function exportSvgToPng(svgElement, filename = "ad-buy-by-media-2022-2025.png", scale = 2) {
+      const clonedSvg = svgElement.cloneNode(true);
+
+      // Embed CSS rules inside the cloned SVG so styles survive serialization
+      const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
+      styleEl.textContent = `
+        text { font-family: sans-serif; }
+        .axis-label { font-size: 14px; font-weight: 600; fill: #222; }
+        .x-axis .tick text, .y-axis .tick text { font-size: 12px; fill: #222; }
+        .grid line { stroke: #c0c1c4; stroke-dasharray: 2,2; }
+        .grid path { stroke-width: 0; }
+        .line { fill: none; stroke-width: 2.5px; }
+        .legend-item { font-size: 12px; fill: #222; }
+      `;
+      clonedSvg.insertBefore(styleEl, clonedSvg.firstChild);
+
+      const serializer = new XMLSerializer();
+      const svgString = serializer.serializeToString(clonedSvg);
+      const svgBlob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(svgBlob);
+
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = totalWidth * scale;
+        canvas.height = totalHeight * scale;
+
+        const ctx = canvas.getContext("2d");
+        ctx.scale(scale, scale);
+
+        // Fill white background (SVG defaults to transparent)
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, totalWidth, totalHeight);
+
+        ctx.drawImage(img, 0, 0, totalWidth, totalHeight);
+        URL.revokeObjectURL(url);
+
+        canvas.toBlob(blob => {
+          if (!blob) return;
+          const pngUrl = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = pngUrl;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(pngUrl);
+        }, "image/png");
+      };
+      img.src = url;
+    }
+
+    document.getElementById("export-png-btn").addEventListener("click", () => {
+      exportSvgToPng(document.getElementById("ad-chart-svg"));
     });
   </script>
 </body>
